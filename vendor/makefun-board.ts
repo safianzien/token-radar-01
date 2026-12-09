@@ -2,13 +2,13 @@
 // TypeScript, so it runs as-is under `node main.ts` with no flags, no build and no install. Copy it to
 // vendor/makefun-board.ts in your repository (a copy anywhere else counts as lines you wrote) and import it:
 //
-//   import { buildDossier } from './vendor/makefun-board.ts';
-//   writeFileSync('/output/dossier.json', buildDossier('/output', { text_max_bytes: 65536 }));
+//   import { composeDossier } from './vendor/makefun-board.ts';
+//   writeFileSync('/output/dossier.json', composeDossier('/output', { text_max_bytes: 65536 }));
 //
 // The bounty's scorer runs this same file, byte for byte, on what you hand in, and requires your
-// dossier.json to equal what buildDossier writes from your dashboard/ and screenshots/.
+// dossier.json to equal what composeDossier writes from your dashboard/ and screenshots/.
 //
-//   buildDossier(dir, caps)  the dossier (makefun/dossier/v1) of a dashboard directory, as canonical
+//   composeDossier(dir, caps)  the dossier (makefun/dossier/v1) of a dashboard directory, as canonical
 //                            JSON bytes: the screenshots plus a text of the page's source
 //
 // A dossier is one JSON object (contracts/dossier.ts):
@@ -28,7 +28,7 @@
 // extension is not one of .html .css .js .json .mjs .svg .md .txt is named in the Dashboard block and
 // not shown: the text is source, and the page's images are not source.
 //
-// buildDossier refuses (DossierError) an empty screenshots/ directory, a screenshot name a dossier
+// composeDossier refuses (DossierError) an empty screenshots/ directory, a screenshot name a dossier
 // refuses, a screenshot that is not a whole PNG or JPEG, a screenshot past its byte cap or more
 // screenshots than the count cap, a dashboard file that is not plain (a link, a dot-directory, a name
 // that is not letters, digits and . _ -, a file past its byte cap or more files than the count cap),
@@ -41,7 +41,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** The dossier schema buildDossier writes (contracts/dossier.ts DOSSIER_SCHEMA). */
+/** The dossier schema composeDossier writes (contracts/dossier.ts DOSSIER_SCHEMA). */
 export const DOSSIER_SCHEMA = 'makefun/dossier/v1';
 /** The most bytes a dossier holds (contracts/dossier.ts DOSSIER_MAX_BYTES): 4 MiB. */
 export const DOSSIER_MAX_BYTES = 4 * 1024 * 1024;
@@ -52,14 +52,14 @@ export const PLAIN_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 /** A dashboard file whose contents the dossier's text shows: source, never an image. */
 export const TEXT_FILE = /\.(?:html|css|js|json|mjs|svg|md|txt)$/;
 
-/** What buildDossier is held to: the text's cap in UTF-8 bytes, and, when given, the screenshot and dashboard caps, which only refuse. */
+/** What composeDossier is held to: the text's cap in UTF-8 bytes, and, when given, the screenshot and dashboard caps, which only refuse. */
 export interface DossierCaps {
   text_max_bytes: number;
   screenshots?: { max: number; max_bytes: number };
   dashboard?: { max_files: number; max_bytes: number };
 }
 
-/** Why buildDossier writes no dossier for a directory: its caps, its screenshots, its dashboard or its size. */
+/** Why composeDossier writes no dossier for a directory: its caps, its screenshots, its dashboard or its size. */
 export class DossierError extends Error {
   constructor(message: string) {
     super(message);
@@ -86,22 +86,22 @@ function readCapped(path: string, cap: number, what: string): Uint8Array {
   let size: number;
   try {
     const st = lstatSync(path);
-    if (!st.isFile()) throw new DossierError(`buildDossier: ${what} is not a regular file`);
+    if (!st.isFile()) throw new DossierError(`composeDossier: ${what} is not a regular file`);
     size = st.size;
   } catch (err) {
     if (err instanceof DossierError) throw err;
-    throw new DossierError(`buildDossier: ${what} cannot be read`);
+    throw new DossierError(`composeDossier: ${what} cannot be read`);
   }
-  if (size > cap) throw new DossierError(`buildDossier: ${what} is ${size} bytes, over the ${cap} a dossier reads`);
+  if (size > cap) throw new DossierError(`composeDossier: ${what} is ${size} bytes, over the ${cap} a dossier reads`);
   let fd: number;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch {
-    throw new DossierError(`buildDossier: ${what} is not a regular file`);
+    throw new DossierError(`composeDossier: ${what} is not a regular file`);
   }
   try {
     const now = fstatSync(fd).size;
-    if (now > cap) throw new DossierError(`buildDossier: ${what} is ${now} bytes, over the ${cap} a dossier reads`);
+    if (now > cap) throw new DossierError(`composeDossier: ${what} is ${now} bytes, over the ${cap} a dossier reads`);
     const buf = Buffer.alloc(now);
     let at = 0;
     while (at < buf.length) {
@@ -178,9 +178,9 @@ function dashboardFiles(root: string, caps: { max_files: number; max_bytes: numb
   try {
     st = lstatSync(root);
   } catch {
-    throw new DossierError('buildDossier: no dashboard/ directory: the page and its source are what the judge reads');
+    throw new DossierError('composeDossier: no dashboard/ directory: the page and its source are what the judge reads');
   }
-  if (!st.isDirectory()) throw new DossierError('buildDossier: dashboard is not a directory');
+  if (!st.isDirectory()) throw new DossierError('composeDossier: dashboard is not a directory');
   const out: DashFile[] = [];
   let bytes = 0;
   const stack: string[] = [''];
@@ -189,17 +189,17 @@ function dashboardFiles(root: string, caps: { max_files: number; max_bytes: numb
     for (const e of readdirSync(rel === '' ? root : join(root, rel), { withFileTypes: true })) {
       const p = rel === '' ? e.name : `${rel}/${e.name}`;
       if (e.isDirectory()) {
-        if (e.name.startsWith('.')) throw new DossierError(`buildDossier: dashboard/${p} is a dot-directory`);
+        if (e.name.startsWith('.')) throw new DossierError(`composeDossier: dashboard/${p} is a dot-directory`);
         stack.push(p);
       } else if (e.isFile()) {
-        if (!PLAIN_NAME.test(e.name)) throw new DossierError(`buildDossier: dashboard/${p}: a file's name is letters, digits and . _ -, 1 to 128 characters, not starting with . or -`);
+        if (!PLAIN_NAME.test(e.name)) throw new DossierError(`composeDossier: dashboard/${p}: a file's name is letters, digits and . _ -, 1 to 128 characters, not starting with . or -`);
         const size = lstatSync(join(root, p)).size;
         out.push({ path: p, size });
         bytes += size;
-        if (caps !== null && out.length > caps.max_files) throw new DossierError(`buildDossier: dashboard/ holds more than the ${caps.max_files} files it may`);
-        if (caps !== null && bytes > caps.max_bytes) throw new DossierError(`buildDossier: dashboard/'s files come to more than the ${caps.max_bytes} bytes they may`);
+        if (caps !== null && out.length > caps.max_files) throw new DossierError(`composeDossier: dashboard/ holds more than the ${caps.max_files} files it may`);
+        if (caps !== null && bytes > caps.max_bytes) throw new DossierError(`composeDossier: dashboard/'s files come to more than the ${caps.max_bytes} bytes they may`);
       } else {
-        throw new DossierError(`buildDossier: dashboard/${p} is neither a file nor a directory`);
+        throw new DossierError(`composeDossier: dashboard/${p} is neither a file nor a directory`);
       }
     }
   }
@@ -215,18 +215,18 @@ function dashboardFiles(root: string, caps: { max_files: number; max_bytes: numb
  * capped at `caps.text_max_bytes` UTF-8 bytes with the cut rule above. Throws DossierError on caps it
  * cannot keep and on a dashboard or screenshots directory it refuses (see the header).
  */
-export function buildDossier(dir: string, caps: DossierCaps): Uint8Array {
+export function composeDossier(dir: string, caps: DossierCaps): Uint8Array {
   const max = caps.text_max_bytes;
-  if (!Number.isSafeInteger(max) || max <= 0) throw new DossierError(`buildDossier: caps.text_max_bytes must be a positive integer, not ${String(max)}`);
+  if (!Number.isSafeInteger(max) || max <= 0) throw new DossierError(`composeDossier: caps.text_max_bytes must be a positive integer, not ${String(max)}`);
 
   let maxImages = { n: DOSSIER_MAX_IMAGES, whose: 'a dossier holds' };
   let maxImageBytes = { n: DOSSIER_MAX_BYTES, whose: 'a dossier holds' };
   if (caps.screenshots !== undefined) {
     const s = caps.screenshots as { max?: unknown; max_bytes?: unknown } | null;
-    if (typeof s !== 'object' || s === null) throw new DossierError('buildDossier: caps.screenshots must be an object {max, max_bytes}');
+    if (typeof s !== 'object' || s === null) throw new DossierError('composeDossier: caps.screenshots must be an object {max, max_bytes}');
     for (const k of ['max', 'max_bytes'] as const) {
       const v = s[k];
-      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new DossierError(`buildDossier: caps.screenshots.${k} must be a positive integer, not ${String(v)}`);
+      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new DossierError(`composeDossier: caps.screenshots.${k} must be a positive integer, not ${String(v)}`);
     }
     if ((s.max as number) < maxImages.n) maxImages = { n: s.max as number, whose: 'caps.screenshots.max allows' };
     if ((s.max_bytes as number) < maxImageBytes.n) maxImageBytes = { n: s.max_bytes as number, whose: 'caps.screenshots.max_bytes allows' };
@@ -234,10 +234,10 @@ export function buildDossier(dir: string, caps: DossierCaps): Uint8Array {
   let fileCaps: { max_files: number; max_bytes: number } | null = null;
   if (caps.dashboard !== undefined) {
     const d = caps.dashboard as { max_files?: unknown; max_bytes?: unknown } | null;
-    if (typeof d !== 'object' || d === null) throw new DossierError('buildDossier: caps.dashboard must be an object {max_files, max_bytes}');
+    if (typeof d !== 'object' || d === null) throw new DossierError('composeDossier: caps.dashboard must be an object {max_files, max_bytes}');
     for (const k of ['max_files', 'max_bytes'] as const) {
       const v = d[k];
-      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new DossierError(`buildDossier: caps.dashboard.${k} must be a positive integer, not ${String(v)}`);
+      if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw new DossierError(`composeDossier: caps.dashboard.${k} must be a positive integer, not ${String(v)}`);
     }
     fileCaps = { max_files: d.max_files as number, max_bytes: d.max_bytes as number };
   }
@@ -252,16 +252,16 @@ export function buildDossier(dir: string, caps: DossierCaps): Uint8Array {
       .map((e) => e.name)
       .sort(byCodeUnit);
   } catch (err) {
-    if ((err as { code?: string }).code === 'ENOENT') throw new DossierError('buildDossier: no screenshots/ directory: the first screenshot is the cover');
-    throw new DossierError('buildDossier: screenshots/ cannot be read');
+    if ((err as { code?: string }).code === 'ENOENT') throw new DossierError('composeDossier: no screenshots/ directory: the first screenshot is the cover');
+    throw new DossierError('composeDossier: screenshots/ cannot be read');
   }
-  if (shotNames.length === 0) throw new DossierError('buildDossier: screenshots/ holds no image: the first is the cover');
-  if (shotNames.length > maxImages.n) throw new DossierError(`buildDossier: screenshots/ holds ${shotNames.length} files, over the ${maxImages.n} ${maxImages.whose}`);
+  if (shotNames.length === 0) throw new DossierError('composeDossier: screenshots/ holds no image: the first is the cover');
+  if (shotNames.length > maxImages.n) throw new DossierError(`composeDossier: screenshots/ holds ${shotNames.length} files, over the ${maxImages.n} ${maxImages.whose}`);
   const images = shotNames.map((name) => {
-    if (!PLAIN_NAME.test(name)) throw new DossierError(`buildDossier: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters, not starting with . or -`);
+    if (!PLAIN_NAME.test(name)) throw new DossierError(`composeDossier: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters, not starting with . or -`);
     const bytes = readCapped(join(shotsDir, name), maxImageBytes.n, `screenshots/${name}`);
     const media_type = opensWith(bytes, PNG_MAGIC) ? 'image/png' : opensWith(bytes, JPEG_MAGIC) ? 'image/jpeg' : null;
-    if (media_type === null) throw new DossierError(`buildDossier: screenshots/${name} is neither a PNG nor a JPEG`);
+    if (media_type === null) throw new DossierError(`composeDossier: screenshots/${name} is neither a PNG nor a JPEG`);
     return { name, media_type, sha256: sha256Hex(bytes), base64: Buffer.from(bytes).toString('base64') };
   });
 
@@ -303,7 +303,7 @@ export function buildDossier(dir: string, caps: DossierCaps): Uint8Array {
   const cutLine = (count: number, bytes: number): string => `[Cut at ${max} bytes: ${count} file${count === 1 ? '' : 's'} and ${bytes} bytes left out.]\n`;
   let out = head;
   let used = byteLength(head);
-  if (used + byteLength(cutLine(0, 0)) > max) throw new DossierError(`buildDossier: caps.text_max_bytes ${max} cannot hold even the Dashboard block and the cut line`);
+  if (used + byteLength(cutLine(0, 0)) > max) throw new DossierError(`composeDossier: caps.text_max_bytes ${max} cannot hold even the Dashboard block and the cut line`);
   let kept = 0;
   for (; kept < sections.length; kept++) {
     const section = sections[kept]!;
@@ -321,11 +321,11 @@ export function buildDossier(dir: string, caps: DossierCaps): Uint8Array {
     const part = first.code === null ? null : fileHead(first.heading, first.code, max - used, (hidden) => cutLine(restCount, after + hidden));
     out += part ?? cutLine(restCount + 1, after + first.bytes);
   }
-  if (byteLength(out) > max) throw new DossierError(`buildDossier: caps.text_max_bytes ${max} cannot hold even the Dashboard block and the cut line`);
+  if (byteLength(out) > max) throw new DossierError(`composeDossier: caps.text_max_bytes ${max} cannot hold even the Dashboard block and the cut line`);
 
   const doc = { schema: DOSSIER_SCHEMA, cover: 0, text: out.replace(/\n+$/, '\n'), images };
   const bytes = Buffer.from(canonicalJson(doc), 'utf8');
-  if (bytes.length > DOSSIER_MAX_BYTES) throw new DossierError(`buildDossier: the dossier is ${bytes.length} bytes, over the ${DOSSIER_MAX_BYTES} one holds`);
+  if (bytes.length > DOSSIER_MAX_BYTES) throw new DossierError(`composeDossier: the dossier is ${bytes.length} bytes, over the ${DOSSIER_MAX_BYTES} one holds`);
   return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
 }
 
